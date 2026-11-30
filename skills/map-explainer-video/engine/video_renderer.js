@@ -28,6 +28,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { once } = require('events');
 const { pathToFileURL } = require('url');
+const { parseArgs } = require('util');
 
 const ENGINE_DIR = __dirname;
 const ICON_LIBRARY = path.join(ENGINE_DIR, '..', 'icon_library');
@@ -50,14 +51,25 @@ const CLOSE_TIMEOUT_MS = 10000;
 const RECOVERABLE = /Timeout \d+ms exceeded|Target closed|has been closed|Browser closed|crashed|Protocol error/i;
 const TEST_FAIL_FRAME = process.env.MAPVID_TEST_FAIL_FRAME ? Number(process.env.MAPVID_TEST_FAIL_FRAME) : null;
 
-const args = process.argv.slice(2);
-function opt(name, def) {
-  const i = args.indexOf(name);
-  return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
+// Flags may come in any order. An unknown flag or a flag without its value exits with code 2.
+function readCli() {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        project: { type: 'string' }, still: { type: 'string' }, stills: { type: 'string' },
+        video: { type: 'boolean' }, fps: { type: 'string' }, workers: { type: 'string' },
+        from: { type: 'string' }, to: { type: 'string' }, out: { type: 'string' }
+      }
+    });
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
 }
-function has(name) { return args.indexOf(name) >= 0; }
+const { values: cli, positionals } = readCli();
 
-const PROJECT = path.resolve(opt('--project', process.cwd()));
+const PROJECT = path.resolve(cli.project ?? process.cwd());
 const OUT = path.join(PROJECT, 'out');
 const AUDIO = path.join(PROJECT, 'audio');
 const FRAMES = path.join(PROJECT, 'frames');
@@ -331,8 +343,8 @@ async function renderChunk(fps, startFrame, endFrame, outFile, progress) {
 
 async function video() {
   FFMPEG = findFfmpeg();
-  const fps = Number(opt('--fps', 30));
-  const workersArg = opt('--workers', null);
+  const fps = Number(cli.fps ?? 30);
+  const workersArg = cli.workers ?? null;
   let workers;
   if (workersArg !== null) {
     workers = Math.max(1, Number(workersArg));
@@ -353,8 +365,8 @@ async function video() {
   }
 
   const frameCount = Math.round(total * fps);
-  const fromArg = opt('--from', null);
-  const toArg = opt('--to', null);
+  const fromArg = cli.from ?? null;
+  const toArg = cli.to ?? null;
   const startFrame = fromArg !== null ? Math.max(0, Math.round(Number(fromArg) * fps)) : 0;
   const endFrame = toArg !== null ? Math.min(frameCount, Math.round(Number(toArg) * fps)) : frameCount;
   const span = endFrame - startFrame;
@@ -397,7 +409,7 @@ async function video() {
   const music = path.join(AUDIO, 'music.wav');
   const hasNar = fs.existsSync(narration);
   const hasMus = fs.existsSync(music);
-  const final = path.resolve(OUT, opt('--out', `${path.basename(PROJECT)}.mp4`));
+  const final = path.resolve(OUT, cli.out ?? `${path.basename(PROJECT)}.mp4`);
   const outDuration = span / fps; // video length in seconds, so a short range is not padded
   const seek = startFrame / fps;  // audio must start at the same time as the video
   const inputs = ['-i', videoOnly];
@@ -435,9 +447,7 @@ async function video() {
 }
 
 async function main() {
-  const si = args.indexOf('--still');
-  const ssi = args.indexOf('--stills');
-  if (si < 0 && ssi < 0 && !has('--video')) {
+  if (cli.still === undefined && cli.stills === undefined && !cli.video) {
     console.log('usage: node video_renderer.js [--project <dir>] --still <t> [out.png] | --stills <t1,t2> [outdir] | --video [--fps 30] [--workers 8] [--from t] [--to t] [--out name.mp4]');
     process.exitCode = 2;
     return;
@@ -446,15 +456,15 @@ async function main() {
   chromium = loadPlaywright().chromium;
   PAGE_URL = buildStagePage();
 
-  if (si >= 0) {
-    const t = Number(args[si + 1]);
-    const out = args[si + 2] ? path.resolve(args[si + 2]) : path.join(FRAMES, `still_${t.toFixed(2)}.png`);
+  if (cli.still !== undefined) {
+    const t = Number(cli.still);
+    const out = positionals[0] ? path.resolve(positionals[0]) : path.join(FRAMES, `still_${t.toFixed(2)}.png`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     return still(t, out);
   }
-  if (ssi >= 0) {
-    const times = args[ssi + 1].split(',').map(Number);
-    const dir = args[ssi + 2] ? path.resolve(args[ssi + 2]) : FRAMES;
+  if (cli.stills !== undefined) {
+    const times = cli.stills.split(',').map(Number);
+    const dir = positionals[0] ? path.resolve(positionals[0]) : FRAMES;
     return stills(times, dir);
   }
   return video();
