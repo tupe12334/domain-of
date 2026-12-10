@@ -44,3 +44,15 @@ The two examples show the idea: the style stays the same, and the structure is i
 ## License
 
 MIT for the code. The bundled Patrick Hand SC font is under the SIL Open Font License (see `skills/map-explainer-video/engine/fonts/OFL.txt`).
+
+## Development
+
+The JavaScript in this repo is linted with [`eslint-config-agent`](https://github.com/tupe12334/eslint-config-agent):
+
+```bash
+npm ci
+npm run lint
+```
+
+The config is wired to the `recommended-incremental` preset, so every rule reports as a
+warning and `npm run lint` exits `0` while the existing backlog is burned down.
