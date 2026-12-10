@@ -1,0 +1,11 @@
+{
+  "name": "domain-of",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint-config-agent": "^3.1.0"
+  }
+}
